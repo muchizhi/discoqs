@@ -1,0 +1,18 @@
+# Credentials and local settings
+.env
+.env.*
+!.env.example
+store-settings.json
+
+# Private source data; publish only the sanitized static export in docs/
+muchizhi-wantlist.csv
+discogs-cache.json
+store-data.sqlite
+
+# SQLite temporary files; commit only the checkpointed database
+*-shm
+*-wal
+
+# Local dependencies and logs
+node_modules/
+npm-debug.log*

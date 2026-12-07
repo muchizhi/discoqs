@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Глубина — пластинки</title>
+<style>
+:root{color-scheme:dark;--bg:#111313;--panel:#1a1d1b;--line:#343935;--text:#f2f1e9;--muted:#a9aea5;--lime:#d7fa66;--orange:#f0a36f}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 Inter,Arial,sans-serif}header{padding:20px clamp(18px,5vw,72px);border-bottom:1px solid var(--line);display:flex;justify-content:space-between}.brand{font-weight:800;letter-spacing:.13em;text-transform:uppercase}.brand span{color:var(--lime)}a{color:var(--lime)}button,input,select{font:inherit}button{cursor:pointer;border:1px solid var(--line);background:var(--panel);color:var(--text);padding:10px 14px;border-radius:4px}button:hover{border-color:var(--lime)}button:disabled{opacity:.42;cursor:not-allowed}.hero{padding:55px clamp(18px,5vw,72px) 28px}.eyebrow{color:var(--lime);font-size:13px;letter-spacing:.16em;text-transform:uppercase}h1{font-size:clamp(38px,7vw,72px);line-height:1;letter-spacing:-.05em;margin:15px 0}.intro{color:var(--muted);max-width:680px}.toolbar{margin:10px clamp(18px,5vw,72px) 20px;display:flex;gap:12px}input,select{background:var(--panel);color:var(--text);border:1px solid var(--line);padding:10px 12px;border-radius:4px;min-height:44px}#search{flex:1}.wrap{padding:0 clamp(18px,5vw,72px) 70px}.stats,.meta{color:var(--muted);font-size:13px}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:13px}.card{background:var(--panel);border:1px solid var(--line);padding:14px;display:flex;flex-direction:column;min-height:390px}.cover{width:100%;aspect-ratio:1;object-fit:cover;background:#272b28;margin-bottom:12px}.artist{font-size:13px;color:var(--lime)}h2{font-size:19px;line-height:1.2;margin:5px 0 8px}.market{margin:10px 0;color:var(--muted);font-size:13px}.rating{color:var(--lime)}.bottom{margin-top:auto;display:flex;align-items:center;justify-content:space-between;gap:8px}.price{font-weight:700;font-size:17px}.badge{color:var(--orange);font-size:12px}.play{display:inline-block;font-size:13px;margin:6px 0}.empty{color:var(--muted);padding:24px}.sold{opacity:.65}@media(max-width:600px){.toolbar{flex-direction:column}}
+</style></head><body>
+<header><div class="brand">Глубина<span> /</span> vinyl</div><div><button id="cartButton">Корзина · 0</button></div></header>
+<section class="hero"><div class="eyebrow">Винил из каталога Discogs</div><h1>Пластинки,<br>которые ищут.</h1><p class="intro">Обложки, рейтинг сообщества и рыночные ориентиры загружаются из Discogs. Нажмите «Купить», чтобы добавить пластинку в корзину.</p></section>
+<div class="toolbar"><input id="search" placeholder="Исполнитель или название"><select id="sort"><option value="artist">Сортировка: исполнитель</option><option value="title">Название</option><option value="year">Год</option><option value="price">Минимальная цена Discogs</option><option value="want">Востребованность</option></select></div>
+<main class="wrap"><p class="stats" id="stats">Загружаю каталог…</p><div class="grid" id="grid"></div></main>
+<dialog id="cartDialog" style="width:min(650px,95vw);background:#111313;color:#f2f1e9;border:1px solid #343935"><h2>Корзина</h2><div id="cartItems"></div><p id="cartTotal"></p><p class="badge">Демо-корзина: товары сохраняются только в этом браузере. Заказ и резервирование не создаются.</p><button id="closeCart">Закрыть</button></dialog>
+<script>
+const CARTKEY='deep-vinyl-cart-v2';let products=[],settings={},market={},cart=new Set(JSON.parse(localStorage.getItem(CARTKEY)||'[]'));
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function parseCSV(text){const out=[];let row=[],cell='',quote=false;for(let i=0;i<text.length;i++){const c=text[i];if(quote&&c==='"'&&text[i+1]==='"'){cell+='"';i++}else if(c==='"')quote=!quote;else if(c===','&&!quote){row.push(cell);cell=''}else if((c==='\n'||c==='\r')&&!quote){if(c==='\r'&&text[i+1]==='\n')i++;row.push(cell);if(row.some(Boolean))out.push(row);row=[];cell=''}else cell+=c}row.push(cell);if(row.some(Boolean))out.push(row);const h=out.shift();return out.map(r=>Object.fromEntries(h.map((k,i)=>[k,r[i]||''])))}
+const setting=p=>settings[p.ReleaseId]||{price:'',available:true};const info=p=>market[p.ReleaseId]||{};const priceOf=p=>Number(setting(p).price)||Number(info(p).lowestPrice)||0;
+async function loadInfo(p){return market[p.ReleaseId]||{}}
+function render(){const q=document.querySelector('#search').value.toLowerCase(),sort=document.querySelector('#sort').value;let shown=products.filter(p=>(p.Artist+' '+p.Title).toLowerCase().includes(q));shown.sort((a,b)=>sort==='title'?a.Title.localeCompare(b.Title):sort==='year'?(Number(b.Year)||0)-(Number(a.Year)||0):sort==='want'?(info(b).want||0)-(info(a).want||0):sort==='price'?(info(a).lowestPrice??Infinity)-(info(b).lowestPrice??Infinity):a.Artist.localeCompare(b.Artist));document.querySelector('#stats').textContent='В базе '+products.length+' релизов · на экране '+Math.min(shown.length,80);document.querySelector('#grid').innerHTML=shown.slice(0,80).map(p=>{const s=setting(p),m=info(p),busy=cart.has(p.ReleaseId),available=s.available&&!busy;return '<article class="card '+(!available?'sold':'')+'" data-card="'+esc(p.ReleaseId)+'"><img class="cover" loading="lazy" src="'+esc(m.image||'')+'" alt="Обложка '+esc(p.Title)+'" onerror="if(this.dataset.localProxy===\'1\'&&this.dataset.originalUrl&&!this.dataset.directFallback){this.dataset.directFallback=\'1\';this.src=this.dataset.originalUrl;this.style.visibility=\'visible\';return}this.style.visibility=\'hidden\'"><div class="artist">'+esc(p.Artist)+'</div><h2>'+esc(p.Title)+'</h2><div class="meta">'+esc(p.Year||'')+' · '+esc(p.Label)+'<br>'+esc(p.Format)+'</div><a class="play" target="_blank" rel="noopener" href="https://www.youtube.com/results?search_query='+encodeURIComponent(p.Artist+' '+p.Title+' album')+'">▶ Найти трек или альбом на YouTube</a><div class="market">'+(m.loading?'Загружаю данные Discogs…':m.error?'<span class="badge">'+esc(m.error)+'</span>':m.rating?'<span class="rating">★ '+Number(m.rating).toFixed(1)+'</span> ('+m.ratingCount+' оценок)':'Рейтинг пока неизвестен')+'<br>Хочу '+(m.want??'—')+' · Есть '+(m.have??'—')+' · В продаже '+(m.forSale??'—')+'<br>Минимальное предложение Discogs: '+(m.lowestPrice!=null?Number(m.lowestPrice).toLocaleString('ru-RU',{maximumFractionDigits:0})+' ₽':!market[p.ReleaseId]||m.loading?'загрузка…':m.error?'нет данных':m.forSale===0?'предложений нет':'цена не найдена')+'</div><div class="bottom"><div><div class="price">'+(priceOf(p)?priceOf(p).toLocaleString('ru-RU')+' ₽':!market[p.ReleaseId]||m.loading?'загрузка цены':m.error?'—':m.forSale===0?'цена не задана':'цена не найдена')+'</div><div class="meta">'+(busy?'В корзине':available?'В наличии':'Нет в наличии')+'</div></div><button '+(!available?'disabled':'')+' data-buy="'+esc(p.ReleaseId)+'">'+(busy?'Добавлено':'Купить')+'</button></div></article>'}).join('');document.querySelectorAll('[data-buy]').forEach(b=>b.onclick=()=>{cart.add(b.dataset.buy);localStorage.setItem(CARTKEY,JSON.stringify([...cart]));updateCart();render()})}
+function updateCart(){document.querySelector('#cartButton').textContent='Корзина · '+cart.size}
+function drawCart(){const rows=products.filter(p=>cart.has(p.ReleaseId));document.querySelector('#cartItems').innerHTML=rows.length?rows.map(p=>'<div style="padding:12px 0;border-bottom:1px solid #343935">'+esc(p.Artist)+' — '+esc(p.Title)+' · '+(priceOf(p)?priceOf(p).toLocaleString('ru-RU')+' ₽':'цена загружается')+' <button data-remove="'+esc(p.ReleaseId)+'">Убрать</button></div>').join(''):'Корзина пуста';const total=rows.reduce((n,p)=>n+priceOf(p),0);document.querySelector('#cartTotal').textContent=rows.length&&rows.every(p=>priceOf(p))?'Итого: '+total.toLocaleString('ru-RU')+' ₽':'';document.querySelectorAll('[data-remove]').forEach(b=>b.onclick=()=>{cart.delete(b.dataset.remove);localStorage.setItem(CARTKEY,JSON.stringify([...cart]));updateCart();drawCart();render()})}
+fetch('./catalog.json').then(r=>{if(!r.ok)throw new Error('catalog.json');return r.json()}).then(data=>{products=data.catalog;market=data.data;render()}).catch(()=>document.querySelector('#stats').textContent='Каталог ещё не собран. Опубликуйте файлы из папки docs.');document.querySelector('#search').oninput=render;document.querySelector('#sort').onchange=render;document.querySelector('#cartButton').onclick=()=>{drawCart();document.querySelector('#cartDialog').showModal()};document.querySelector('#closeCart').onclick=()=>document.querySelector('#cartDialog').close();updateCart();
+</script>
+<script>
+const metadataObserver = new IntersectionObserver(entries => {
+  entries.forEach(entry => {
+    if (!entry.isIntersecting) return;
+    const p = products.find(x => x.ReleaseId === entry.target.dataset.card);
+    metadataObserver.unobserve(entry.target);
+    if (p) loadInfo(p);
+  });
+}, { rootMargin: '500px' });
+
+const cardObserver = new MutationObserver(() => {
+  document.querySelectorAll('[data-card]').forEach(card => {
+    const id = card.dataset.card;
+    const p = products.find(x => x.ReleaseId === id);
+    const m = info(p);
+    const image = card.querySelector('.cover');
+    if (image && m.image) { image.style.visibility = 'visible'; image.src = m.image; }
+    if (m.forSale === 0) {
+      const marketText = card.querySelector('.market');
+      if (marketText) marketText.innerHTML = marketText.innerHTML.replace('Минимальное предложение Discogs: загрузка…', 'Минимальное предложение Discogs: предложений нет');
+      const price = card.querySelector('.price');
+      if (price && !setting(p).price) price.textContent = 'Цена не задана';
+    }
+    const link = card.querySelector('.play');
+    if (link && m.videos?.length && !link.dataset.player) {
+      const videoId = m.videos.map(v => v.uri.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/|v\/))([\w-]{11})/)?.[1]).find(Boolean);
+      if (videoId) {
+        link.dataset.player = '1';
+        link.textContent = '▶ Включить видео';
+        link.href = '#';
+        link.removeAttribute('target');
+        link.onclick = e => {
+          e.preventDefault();
+          const player = document.createElement('div');
+          player.className = 'player';
+          player.innerHTML = '<iframe src="https://www.youtube-nocookie.com/embed/' + videoId + '?autoplay=1" title="YouTube preview" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>';
+          link.replaceWith(player);
+        };
+      }
+    }
+    if (!market[id] && !card.dataset.metadataObserver) {
+      card.dataset.metadataObserver = '1';
+      metadataObserver.observe(card);
+    }
+  });
+});
+
+cardObserver.observe(document.querySelector('#grid'), { childList: true });
+</script></body></html>
